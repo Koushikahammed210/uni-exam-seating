@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Seating — Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a class="brand" href="index.html"><img src="https://i.postimg.cc/d3TzM1sX/unnamed.png" alt="Logo" style="block-size: 30px; inline-size: auto;" /> DIU Exam Seating System</a>
+  <a href="index.html" class="active">Dashboard</a>
+  <a href="seating.html">Seating Chart</a>
+  <a href="audit.html">Audit</a>
+  <a href="student.html">Student Lookup</a>
+</nav>
+
+<div class="page">
+  <h1>Dashboard</h1>
+  <p class="subtitle">University Exam Seating Management System — overview</p>
+
+  <!-- Stat Cards -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card">
+      <div class="icon">👨‍🎓</div>
+      <div class="value" id="stat-students">—</div>
+      <div class="label">Total Students</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">🏫</div>
+      <div class="value" id="stat-sections">—</div>
+      <div class="label">Sections</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">🚪</div>
+      <div class="value" id="stat-rooms">—</div>
+      <div class="label">Exam Rooms</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon">📝</div>
+      <div class="value" id="stat-exams">—</div>
+      <div class="label">Scheduled Exams</div>
+    </div>
+  </div>
+
+  <!-- Exam Schedule Table -->
+  <div class="card">
+    <h2>All Scheduled Exams</h2>
+    <div class="table-wrap">
+      <table id="exam-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Course Code</th>
+            <th>Course Name</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Duration</th>
+          </tr>
+        </thead>
+        <tbody id="exam-tbody">
+          <tr><td colspan="7" class="loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Room Fill Report -->
+  <div class="card">
+    <h2>Room Fill Report</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Room</th>
+            <th>Building</th>
+            <th>Course</th>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Allocated</th>
+            <th>Vacant</th>
+            <th>Fill %</th>
+          </tr>
+        </thead>
+        <tbody id="fill-tbody">
+          <tr><td colspan="8" class="loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Load stats
+  fetch('/api/stats')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('stat-students').textContent = data.students;
+      document.getElementById('stat-sections').textContent = data.sections;
+      document.getElementById('stat-rooms').textContent    = data.rooms;
+      document.getElementById('stat-exams').textContent    = data.exams;
+    });
+
+  // Load exams
+  fetch('/api/exams')
+    .then(r => r.json())
+    .then(rows => {
+      const tbody = document.getElementById('exam-tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No exams found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><span class="badge badge-blue">${r.course_code}</span></td>
+          <td>${r.course_name}</td>
+          <td><span class="badge badge-gray">${r.exam_type}</span></td>
+          <td>${new Date(r.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}</td>
+          <td>${r.start_time.slice(0,5)}</td>
+          <td>${r.duration_minutes} min</td>
+        </tr>
+      `).join('');
+    });
+
+  // Load room fill
+  fetch('/api/room-fill')
+    .then(r => r.json())
+    .then(rows => {
+      const tbody = document.getElementById('fill-tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">No data found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(r => {
+        const pct = parseFloat(r.fill_pct) || 0;
+        const color = pct >= 80 ? '#48bb78' : pct >= 40 ? '#ed8936' : '#a0aec0';
+        return `
+          <tr>
+            <td><strong>${r.room_number}</strong></td>
+            <td>${r.building}</td>
+            <td><span class="badge badge-blue">${r.course_code}</span></td>
+            <td>${new Date(r.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}</td>
+            <td>${r.start_time.slice(0,5)}</td>
+            <td>${r.allocated_seats} / ${r.total_seats}</td>
+            <td>${r.vacant_seats}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="fill-bar-wrap">
+                  <div class="fill-bar" style="inline-size:${pct}%;background:${color}"></div>
+                </div>
+                <span style="font-size:13px;color:#4a5568">${pct}%</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    });
+</script>
+</body>
+</html>

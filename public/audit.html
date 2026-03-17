@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Seating — Anti-Cheating Audit</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a class="brand" href="index.html">🎓 Exam Seating System</a>
+  <a href="index.html">Dashboard</a>
+  <a href="seating.html">Seating Chart</a>
+  <a href="audit.html" class="active">Audit</a>
+  <a href="student.html">Student Lookup</a>
+</nav>
+
+<div class="page">
+  <h1>Anti-Cheating Audit</h1>
+  <p class="subtitle">Detects any room where two sections from the same batch are seated together — a direct violation of the anti-cheating rule</p>
+
+  <div class="card">
+    <h2>How it works</h2>
+    <p style="font-size:14px;color:#4a5568;line-height:1.8">
+      The system enforces that every room must contain exactly <strong>2 sections from different batches</strong>.
+      Students from the same batch sitting next to each other creates a cheating risk. This audit query
+      scans all exam schedules and flags any violation instantly.
+    </p>
+    <div style="margin-block-start:16px">
+      <button onclick="runAudit()">▶ Run Audit Now</button>
+    </div>
+  </div>
+
+  <div id="audit-result">
+    <div class="empty">
+      <div class="icon">🔍</div>
+      Click "Run Audit Now" to check the system.
+    </div>
+  </div>
+
+  <!-- Explanation of the business rule -->
+  <div class="card" style="margin-block-start:8px">
+    <h2>Business rules enforced</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Rule</th><th>Description</th><th>Enforced by</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge badge-blue">Rule 1</span></td>
+            <td>Max 2 sections per room per exam</td>
+            <td><code>trg_exam_schedule_batch_mix</code> trigger</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-blue">Rule 2</span></td>
+            <td>Both sections must be from different batches</td>
+            <td><code>trg_exam_schedule_batch_mix</code> trigger</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-blue">Rule 3</span></td>
+            <td>Max 50 students per section</td>
+            <td><code>trg_student_section_limit</code> trigger</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-blue">Rule 4</span></td>
+            <td>Alternating odd/even seats by section</td>
+            <td>Seat allocation logic in application</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  function runAudit() {
+    const area = document.getElementById('audit-result');
+    area.innerHTML = '<div class="loading">Running audit query on the database...</div>';
+
+    fetch('/api/audit')
+      .then(r => r.json())
+      .then(rows => {
+        if (!rows.length) {
+          area.innerHTML = `
+            <div class="status-banner clean">
+              ✅ Audit passed — No violations found. All rooms have sections from different batches.
+            </div>
+            <div class="card">
+              <h2>Audit result</h2>
+              <div class="empty" style="padding:24px">
+                <div class="icon">✅</div>
+                The system is clean. Every exam room has students from different batches seated in alternating seats.
+              </div>
+            </div>
+          `;
+        } else {
+          const tableRows = rows.map(r => `
+            <tr>
+              <td>${r.exam_id}</td>
+              <td><span class="badge badge-blue">${r.course_code}</span></td>
+              <td>${new Date(r.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}</td>
+              <td><strong>${r.room_number}</strong></td>
+              <td>${r.building}</td>
+              <td><span class="badge badge-red">${r.shared_batch}</span></td>
+              <td>${r.offending_sections}</td>
+            </tr>
+          `).join('');
+
+          area.innerHTML = `
+            <div class="status-banner violation">
+              ⚠️ ${rows.length} violation(s) detected — Rooms found with same-batch sections seated together.
+            </div>
+            <div class="card">
+              <h2>Violations found</h2>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Exam ID</th>
+                      <th>Course</th>
+                      <th>Date</th>
+                      <th>Room</th>
+                      <th>Building</th>
+                      <th>Shared Batch</th>
+                      <th>Offending Sections</th>
+                    </tr>
+                  </thead>
+                  <tbody>${tableRows}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }
+      })
+      .catch(() => {
+        area.innerHTML = '<div class="empty">Error running audit. Is the server running?</div>';
+      });
+  }
+</script>
+</body>
+</html>
