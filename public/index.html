@@ -96,7 +96,7 @@
 
 <script>
 async function load() {
-  const stats = await fetch('/api/stats').then(r=>r.json());
+  const stats = await fetch('https://uni-exam-seating.onrender.com/api/stats').then(r=>r.json());
   document.getElementById('s-students').textContent = Number(stats.students).toLocaleString();
   document.getElementById('s-sections').textContent = stats.sections;
   document.getElementById('s-rooms').textContent    = stats.rooms;
@@ -104,7 +104,7 @@ async function load() {
   document.getElementById('s-batches').textContent  = stats.batches;
   document.getElementById('s-seats').textContent    = stats.seats_allocated;
 
-  const exams = await fetch('/api/exams').then(r=>r.json());
+  const exams = await fetch('https://uni-exam-seating.onrender.com/api/exams').then(r=>r.json());
   const tbody = document.getElementById('exam-body');
   tbody.innerHTML = exams.map(e=>`
     <tr>

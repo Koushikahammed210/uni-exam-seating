@@ -44,8 +44,8 @@
 <script>
 async function load() {
   const [audit, fill] = await Promise.all([
-    fetch('/api/audit').then(r=>r.json()),
-    fetch('/api/room-fill').then(r=>r.json())
+    fetch('https://uni-exam-seating.onrender.com/api/audit').then(r=>r.json()),
+    fetch('https://uni-exam-seating.onrender.com/api/room-fill').then(r=>r.json())
   ]);
 
   const pass = audit.filter(a=>a.anti_cheat_status==='PASS').length;

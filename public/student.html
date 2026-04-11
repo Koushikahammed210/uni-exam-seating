@@ -50,7 +50,7 @@ async function lookup() {
   const area = document.getElementById('result-area');
   area.innerHTML = '<p class="loading">Searching…</p>';
 
-  const res = await fetch(`/api/student?roll=${encodeURIComponent(roll)}`);
+  const res = await fetch(`https://uni-exam-seating.onrender.com/api/student?roll=${encodeURIComponent(roll)}`);
   if (res.status === 404) { area.innerHTML = '<p class="empty">❌ Student not found. Check the roll number format (e.g. 221-15-001)</p>'; return; }
   const { student, exams } = await res.json();
 

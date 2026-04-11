@@ -43,8 +43,8 @@
 <script>
 async function init() {
   const [exams, rooms] = await Promise.all([
-    fetch('/api/exams').then(r=>r.json()),
-    fetch('/api/rooms').then(r=>r.json())
+    fetch('https://uni-exam-seating.onrender.com/api/exams').then(r=>r.json()),
+    fetch('https://uni-exam-seating.onrender.com/api/rooms').then(r=>r.json())
   ]);
   const esel = document.getElementById('exam-sel');
   const rsel = document.getElementById('room-sel');
@@ -68,7 +68,7 @@ async function loadSeating() {
   if (!eid || !rid) return alert('Please select both exam and room.');
   const area = document.getElementById('result-area');
   area.innerHTML = '<p class="loading">Loading seating…</p>';
-  const data = await fetch(`/api/seating?exam_id=${eid}&room_id=${rid}`).then(r=>r.json());
+  const data = await fetch(`https://uni-exam-seating.onrender.com/api/seating?exam_id=${eid}&room_id=${rid}`).then(r=>r.json());
   if (!data.length) { area.innerHTML = '<p class="empty">No seats allocated for this exam/room combination.</p>'; return; }
 
   const info = data[0];
