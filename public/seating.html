@@ -1,178 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Exam Seating — Seating Chart</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seating Chart — DIU CSE</title>
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 </head>
 <body>
-
-<nav>
-  <a class="brand" href="index.html">🎓 Exam Seating System</a>
-  <a href="index.html">Dashboard</a>
-  <a href="seating.html" class="active">Seating Chart</a>
-  <a href="audit.html">Audit</a>
-  <a href="student.html">Student Lookup</a>
+<nav class="navbar">
+  <div class="nav-brand">DIU <span>CSE</span></div>
+  <div class="nav-links">
+    <a href="index.html">Dashboard</a>
+    <a href="seating.html" class="active">Seating</a>
+    <a href="audit.html">Audit</a>
+    <a href="student.html">Student</a>
+  </div>
 </nav>
 
-<div class="page">
-  <h1>Seating Chart</h1>
-  <p class="subtitle">Select an exam and room to view the full seating arrangement</p>
-
-  <div class="card">
-    <div class="controls">
-      <div class="control-group">
-        <label>Exam</label>
-        <select id="exam-select">
-          <option value="">— Select exam —</option>
-        </select>
-      </div>
-      <div class="control-group">
-        <label>Room</label>
-        <select id="room-select">
-          <option value="">— Select room —</option>
-        </select>
-      </div>
-      <button onclick="loadSeating()">View Seating</button>
-    </div>
+<main class="page-main">
+  <div class="page-header">
+    <h1>Seating Chart</h1>
+    <p>Select an exam and room to view the seating arrangement</p>
   </div>
 
-  <div id="result-area">
-    <div class="empty">
-      <div class="icon">🪑</div>
-      Select an exam and room above to view the seating chart.
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Exam</label>
+      <select id="exam-sel"><option value="">— Select Exam —</option></select>
     </div>
+    <div class="filter-group">
+      <label>Room</label>
+      <select id="room-sel"><option value="">— Select Room —</option></select>
+    </div>
+    <button class="btn-primary" onclick="loadSeating()">View Seating</button>
+    <button class="btn-ghost" onclick="window.print()">🖨️ Print</button>
   </div>
-</div>
+
+  <div id="result-area"></div>
+</main>
 
 <script>
-  // Populate exam dropdown
-  fetch('/api/exams')
-    .then(r => r.json())
-    .then(rows => {
-      const sel = document.getElementById('exam-select');
-      rows.forEach(r => {
-        const date = new Date(r.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'});
-        sel.innerHTML += `<option value="${r.exam_id}">${r.course_code} — ${r.exam_type} (${date})</option>`;
-      });
-    });
+async function init() {
+  const [exams, rooms] = await Promise.all([
+    fetch('/api/exams').then(r=>r.json()),
+    fetch('/api/rooms').then(r=>r.json())
+  ]);
+  const esel = document.getElementById('exam-sel');
+  const rsel = document.getElementById('room-sel');
+  exams.forEach(e => {
+    const opt = document.createElement('option');
+    opt.value = e.exam_id;
+    opt.textContent = `${e.course_code} — ${e.exam_type} (${new Date(e.exam_date).toLocaleDateString('en-GB')})`;
+    esel.appendChild(opt);
+  });
+  rooms.forEach(r => {
+    const opt = document.createElement('option');
+    opt.value = r.room_id;
+    opt.textContent = `${r.room_number} (${r.building}) — Cap: ${r.capacity}`;
+    rsel.appendChild(opt);
+  });
+}
 
-  // Populate room dropdown
-  fetch('/api/rooms')
-    .then(r => r.json())
-    .then(rows => {
-      const sel = document.getElementById('room-select');
-      rows.forEach(r => {
-        sel.innerHTML += `<option value="${r.room_id}">Room ${r.room_number} — ${r.building}</option>`;
-      });
-    });
+async function loadSeating() {
+  const eid = document.getElementById('exam-sel').value;
+  const rid = document.getElementById('room-sel').value;
+  if (!eid || !rid) return alert('Please select both exam and room.');
+  const area = document.getElementById('result-area');
+  area.innerHTML = '<p class="loading">Loading seating…</p>';
+  const data = await fetch(`/api/seating?exam_id=${eid}&room_id=${rid}`).then(r=>r.json());
+  if (!data.length) { area.innerHTML = '<p class="empty">No seats allocated for this exam/room combination.</p>'; return; }
 
-  function loadSeating() {
-    const examId = document.getElementById('exam-select').value;
-    const roomId = document.getElementById('room-select').value;
-    if (!examId || !roomId) {
-      alert('Please select both an exam and a room.');
-      return;
-    }
-
-    const area = document.getElementById('result-area');
-    area.innerHTML = '<div class="loading">Loading seating data...</div>';
-
-    fetch(`/api/seating?exam_id=${examId}&room_id=${roomId}`)
-      .then(r => r.json())
-      .then(rows => {
-        if (!rows.length) {
-          area.innerHTML = `
-            <div class="empty">
-              <div class="icon">🚫</div>
-              No seat allocations found for this exam and room.
-            </div>`;
-          return;
-        }
-
-        // Build a map: seat_number → row data
-        const seatMap = {};
-        rows.forEach(r => seatMap[r.seat_number] = r);
-
-        // Get section names for legend
-        const sections = [...new Set(rows.map(r => r.section_name))];
-        const groupA   = rows.find(r => r.seat_group === 'Group A')?.section_name || '';
-        const groupB   = rows.find(r => r.seat_group === 'Group B')?.section_name || '';
-
-        // Table view
-        const tableRows = rows.map(r => `
-          <tr>
-            <td><strong>${r.seat_number}</strong></td>
-            <td>${r.roll_number}</td>
-            <td>${r.full_name}</td>
-            <td><span class="badge ${r.seat_group === 'Group A' ? 'badge-a' : 'badge-b'}">${r.section_name}</span></td>
-            <td>${r.batch_name}</td>
-            <td><span class="badge ${r.seat_group === 'Group A' ? 'badge-a' : 'badge-b'}">${r.seat_group}</span></td>
-          </tr>
-        `).join('');
-
-        // Seat grid (50 seats)
-        let gridHtml = '';
-        for (let i = 1; i <= 50; i++) {
-          const s = seatMap[i];
-          if (s) {
-            const cls = s.seat_group === 'Group A' ? 'group-a' : 'group-b';
-            const shortName = s.full_name.split(' ')[0];
-            gridHtml += `<div class="seat ${cls}" title="${s.full_name} — ${s.section_name} (${s.batch_name})">
-              <div>${i}</div>
-              <div style="font-size:10px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">${shortName}</div>
-            </div>`;
-          } else {
-            gridHtml += `<div class="seat empty" title="Seat ${i} — empty">${i}</div>`;
-          }
-        }
-
-        area.innerHTML = `
-          <div class="card">
-            <h2>Seat Grid — Room view</h2>
-            <div class="legend">
-              <div class="legend-item">
-                <div class="legend-dot" style="background:#ebf4ff;border:1px solid #bee3f8"></div>
-                <span>Group A — ${groupA} (odd seats)</span>
-              </div>
-              <div class="legend-item">
-                <div class="legend-dot" style="background:#fef3c7;border:1px solid #fbd38d"></div>
-                <span>Group B — ${groupB} (even seats)</span>
-              </div>
-              <div class="legend-item">
-                <div class="legend-dot" style="background:#f7fafc;border:1px solid #e2e8f0"></div>
-                <span>Empty seat</span>
-              </div>
-            </div>
-            <div class="seat-grid">${gridHtml}</div>
-            <p style="font-size:12px;color:#a0aec0;margin-top:12px">Hover over a seat to see full student name. Alternating sections prevent cheating.</p>
-          </div>
-
-          <div class="card">
-            <h2>Detailed Seat List</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Seat #</th>
-                    <th>Roll Number</th>
-                    <th>Student Name</th>
-                    <th>Section</th>
-                    <th>Batch</th>
-                    <th>Group</th>
-                  </tr>
-                </thead>
-                <tbody>${tableRows}</tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      })
-      .catch(() => {
-        area.innerHTML = '<div class="empty">Error loading data. Is the server running?</div>';
-      });
-  }
+  const info = data[0];
+  area.innerHTML = `
+    <div class="result-header">
+      <div><strong>${info.course_code}</strong> — ${info.exam_type}</div>
+      <div>📅 ${new Date(info.exam_date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+      <div>🏫 Room: ${info.room_number}</div>
+    </div>
+    <div class="seat-grid">
+      ${data.map(s=>`
+        <div class="seat-card batch-${s.batch_name.replace(/\s/g,'')}">
+          <div class="seat-num">Seat ${s.seat_number}</div>
+          <div class="seat-name">${s.full_name}</div>
+          <div class="seat-roll">${s.roll_number}</div>
+          <div class="seat-meta">${s.batch_name} · Sec ${s.section_label}</div>
+        </div>`).join('')}
+    </div>
+    <div class="table-wrap" style="margin-top:2rem">
+      <table class="data-table">
+        <thead><tr><th>Seat</th><th>Roll</th><th>Name</th><th>Batch</th><th>Section</th></tr></thead>
+        <tbody>
+          ${data.map(s=>`<tr>
+            <td>${s.seat_number}</td>
+            <td><span class="badge">${s.roll_number}</span></td>
+            <td>${s.full_name}</td>
+            <td>${s.batch_name}</td>
+            <td>${s.section_label}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+init();
 </script>
 </body>
 </html>

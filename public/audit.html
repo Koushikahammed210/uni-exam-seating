@@ -1,143 +1,100 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Exam Seating — Anti-Cheating Audit</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audit Panel — DIU CSE</title>
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 </head>
 <body>
-
-<nav>
-  <a class="brand" href="index.html">🎓 Exam Seating System</a>
-  <a href="index.html">Dashboard</a>
-  <a href="seating.html">Seating Chart</a>
-  <a href="audit.html" class="active">Audit</a>
-  <a href="student.html">Student Lookup</a>
+<nav class="navbar">
+  <div class="nav-brand">DIU <span>CSE</span></div>
+  <div class="nav-links">
+    <a href="index.html">Dashboard</a>
+    <a href="seating.html">Seating</a>
+    <a href="audit.html" class="active">Audit</a>
+    <a href="student.html">Student</a>
+  </div>
 </nav>
 
-<div class="page">
-  <h1>Anti-Cheating Audit</h1>
-  <p class="subtitle">Detects any room where two sections from the same batch are seated together — a direct violation of the anti-cheating rule</p>
-
-  <div class="card">
-    <h2>How it works</h2>
-    <p style="font-size:14px;color:#4a5568;line-height:1.8">
-      The system enforces that every room must contain exactly <strong>2 sections from different batches</strong>.
-      Students from the same batch sitting next to each other creates a cheating risk. This audit query
-      scans all exam schedules and flags any violation instantly.
-    </p>
-    <div style="margin-block-start:16px">
-      <button onclick="runAudit()">▶ Run Audit Now</button>
-    </div>
+<main class="page-main">
+  <div class="page-header">
+    <h1>Anti-Cheating Audit</h1>
+    <p>Verifies that every room has students from at least 2 different batches</p>
   </div>
 
-  <div id="audit-result">
-    <div class="empty">
-      <div class="icon">🔍</div>
-      Click "Run Audit Now" to check the system.
-    </div>
+  <div class="audit-legend">
+    <span class="tag tag-pass">✔ PASS — Different batches in room</span>
+    <span class="tag tag-fail">✘ FAIL — Same batch in room (violation!)</span>
   </div>
 
-  <!-- Explanation of the business rule -->
-  <div class="card" style="margin-block-start:8px">
-    <h2>Business rules enforced</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Rule</th><th>Description</th><th>Enforced by</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><span class="badge badge-blue">Rule 1</span></td>
-            <td>Max 2 sections per room per exam</td>
-            <td><code>trg_exam_schedule_batch_mix</code> trigger</td>
-          </tr>
-          <tr>
-            <td><span class="badge badge-blue">Rule 2</span></td>
-            <td>Both sections must be from different batches</td>
-            <td><code>trg_exam_schedule_batch_mix</code> trigger</td>
-          </tr>
-          <tr>
-            <td><span class="badge badge-blue">Rule 3</span></td>
-            <td>Max 50 students per section</td>
-            <td><code>trg_student_section_limit</code> trigger</td>
-          </tr>
-          <tr>
-            <td><span class="badge badge-blue">Rule 4</span></td>
-            <td>Alternating odd/even seats by section</td>
-            <td>Seat allocation logic in application</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+  <div class="table-wrap" id="audit-area">
+    <p class="loading">Loading audit data…</p>
   </div>
-</div>
+
+  <section class="section-block" style="margin-top:2rem">
+    <h2 class="section-title">Room Fill Report</h2>
+    <div class="table-wrap" id="fill-area">
+      <p class="loading">Loading room fill…</p>
+    </div>
+  </section>
+</main>
 
 <script>
-  function runAudit() {
-    const area = document.getElementById('audit-result');
-    area.innerHTML = '<div class="loading">Running audit query on the database...</div>';
+async function load() {
+  const [audit, fill] = await Promise.all([
+    fetch('/api/audit').then(r=>r.json()),
+    fetch('/api/room-fill').then(r=>r.json())
+  ]);
 
-    fetch('/api/audit')
-      .then(r => r.json())
-      .then(rows => {
-        if (!rows.length) {
-          area.innerHTML = `
-            <div class="status-banner clean">
-              ✅ Audit passed — No violations found. All rooms have sections from different batches.
-            </div>
-            <div class="card">
-              <h2>Audit result</h2>
-              <div class="empty" style="padding:24px">
-                <div class="icon">✅</div>
-                The system is clean. Every exam room has students from different batches seated in alternating seats.
-              </div>
-            </div>
-          `;
-        } else {
-          const tableRows = rows.map(r => `
-            <tr>
-              <td>${r.exam_id}</td>
-              <td><span class="badge badge-blue">${r.course_code}</span></td>
-              <td>${new Date(r.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}</td>
-              <td><strong>${r.room_number}</strong></td>
-              <td>${r.building}</td>
-              <td><span class="badge badge-red">${r.shared_batch}</span></td>
-              <td>${r.offending_sections}</td>
-            </tr>
-          `).join('');
+  const pass = audit.filter(a=>a.anti_cheat_status==='PASS').length;
+  const fail = audit.filter(a=>a.anti_cheat_status==='FAIL').length;
 
-          area.innerHTML = `
-            <div class="status-banner violation">
-              ⚠️ ${rows.length} violation(s) detected — Rooms found with same-batch sections seated together.
+  document.getElementById('audit-area').innerHTML = `
+    <div class="audit-summary">
+      <span class="sum-pass">✔ ${pass} Passed</span>
+      <span class="sum-fail">✘ ${fail} Failed</span>
+    </div>
+    <table class="data-table">
+      <thead><tr><th>Date</th><th>Course</th><th>Type</th><th>Room</th><th>Building</th><th>Batches</th><th>Sections</th><th>Status</th></tr></thead>
+      <tbody>
+        ${audit.map(a=>`<tr class="${a.anti_cheat_status==='FAIL'?'row-fail':''}">
+          <td>${new Date(a.exam_date).toLocaleDateString('en-GB')}</td>
+          <td><span class="badge">${a.course_code}</span></td>
+          <td>${a.exam_type}</td>
+          <td>${a.room_number}</td>
+          <td>${a.building}</td>
+          <td>${a.batches}</td>
+          <td>${a.sections}</td>
+          <td><span class="tag tag-${a.anti_cheat_status.toLowerCase()}">${a.anti_cheat_status==='PASS'?'✔ PASS':'✘ FAIL'}</span></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+
+  document.getElementById('fill-area').innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Room</th><th>Building</th><th>Capacity</th><th>Course</th><th>Type</th><th>Date</th><th>Seated</th><th>Fill %</th></tr></thead>
+      <tbody>
+        ${fill.map(f=>`<tr>
+          <td>${f.room_number}</td>
+          <td>${f.building}</td>
+          <td>${f.capacity}</td>
+          <td><span class="badge">${f.course_code}</span></td>
+          <td>${f.exam_type}</td>
+          <td>${new Date(f.exam_date).toLocaleDateString('en-GB')}</td>
+          <td>${f.students_seated}</td>
+          <td>
+            <div class="fill-bar-wrap">
+              <div class="fill-bar" style="width:${f.fill_percent}%"></div>
+              <span>${f.fill_percent}%</span>
             </div>
-            <div class="card">
-              <h2>Violations found</h2>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Exam ID</th>
-                      <th>Course</th>
-                      <th>Date</th>
-                      <th>Room</th>
-                      <th>Building</th>
-                      <th>Shared Batch</th>
-                      <th>Offending Sections</th>
-                    </tr>
-                  </thead>
-                  <tbody>${tableRows}</tbody>
-                </table>
-              </div>
-            </div>
-          `;
-        }
-      })
-      .catch(() => {
-        area.innerHTML = '<div class="empty">Error running audit. Is the server running?</div>';
-      });
-  }
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+load();
 </script>
 </body>
 </html>

@@ -1,141 +1,95 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Exam Seating — Student Lookup</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Lookup — DIU CSE</title>
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 </head>
 <body>
-
-<nav>
-  <a class="brand" href="index.html">🎓 Exam Seating System</a>
-  <a href="index.html">Dashboard</a>
-  <a href="seating.html">Seating Chart</a>
-  <a href="audit.html">Audit</a>
-  <a href="student.html" class="active">Student Lookup</a>
+<nav class="navbar">
+  <div class="nav-brand">DIU <span>CSE</span></div>
+  <div class="nav-links">
+    <a href="index.html">Dashboard</a>
+    <a href="seating.html">Seating</a>
+    <a href="audit.html">Audit</a>
+    <a href="student.html" class="active">Student</a>
+  </div>
 </nav>
 
-<div class="page">
-  <h1>Student Lookup</h1>
-  <p class="subtitle">Search for a student by roll number to view their full exam schedule and seat assignments</p>
-
-  <div class="card">
-    <div class="controls">
-      <div class="control-group">
-        <label>Roll Number</label>
-        <input type="text" id="roll-input" placeholder="e.g. 66A-001" />
-      </div>
-      <button onclick="lookupStudent()">Search</button>
-    </div>
-    <p style="font-size:12px;color:#a0aec0;margin-block-start:-8px">
-      Try: <code style="background:#f7fafc;padding:2px 6px;border-radius:4px">66A-001</code>,
-           <code style="background:#f7fafc;padding:2px 6px;border-radius:4px">65B-001</code>,
-           <code style="background:#f7fafc;padding:2px 6px;border-radius:4px">64A-001</code>
-    </p>
+<main class="page-main">
+  <div class="page-header">
+    <h1>Student Lookup</h1>
+    <p>Enter a roll number to find a student's seat and exam schedule</p>
   </div>
 
-  <div id="student-result">
-    <div class="empty">
-      <div class="icon">🔎</div>
-      Enter a roll number to look up a student.
-    </div>
+  <div class="search-bar">
+    <input type="text" id="roll-input" placeholder="e.g. 221-15-001" class="search-input">
+    <button class="btn-primary" onclick="lookup()">Search</button>
   </div>
-</div>
+  <div class="roll-hints">
+    <span>Try:</span>
+    <button class="hint-btn" onclick="quickSearch('221-15-001')">221-15-001</button>
+    <button class="hint-btn" onclick="quickSearch('222-15-025')">222-15-025</button>
+    <button class="hint-btn" onclick="quickSearch('223-15-050')">223-15-050</button>
+  </div>
+
+  <div id="result-area"></div>
+</main>
 
 <script>
-  // Allow pressing Enter to search
-  document.getElementById('roll-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') lookupStudent();
-  });
+function quickSearch(roll) {
+  document.getElementById('roll-input').value = roll;
+  lookup();
+}
 
-  function lookupStudent() {
-    const roll = document.getElementById('roll-input').value.trim();
-    if (!roll) { alert('Please enter a roll number.'); return; }
+async function lookup() {
+  const roll = document.getElementById('roll-input').value.trim();
+  if (!roll) return alert('Please enter a roll number.');
+  const area = document.getElementById('result-area');
+  area.innerHTML = '<p class="loading">Searching…</p>';
 
-    const area = document.getElementById('student-result');
-    area.innerHTML = '<div class="loading">Searching...</div>';
+  const res = await fetch(`/api/student?roll=${encodeURIComponent(roll)}`);
+  if (res.status === 404) { area.innerHTML = '<p class="empty">❌ Student not found. Check the roll number format (e.g. 221-15-001)</p>'; return; }
+  const { student, exams } = await res.json();
 
-    fetch(`/api/student?roll=${encodeURIComponent(roll)}`)
-      .then(r => {
-        if (r.status === 404) throw new Error('not_found');
-        return r.json();
-      })
-      .then(data => {
-        const s = data.student;
-        const exams = data.exams;
+  area.innerHTML = `
+    <div class="student-card">
+      <div class="stu-avatar">${student.full_name.charAt(0)}</div>
+      <div class="stu-info">
+        <h2 class="stu-name">${student.full_name}</h2>
+        <p class="stu-roll">${student.roll_number}</p>
+        <p class="stu-meta">${student.batch_name} · Section ${student.section_label}</p>
+        <p class="stu-email">✉ ${student.email}</p>
+      </div>
+    </div>
 
-        const examRows = exams.length
-          ? exams.map(e => `
-              <tr>
-                <td>${new Date(e.exam_date).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'})}</td>
-                <td>${e.start_time.slice(0,5)}</td>
-                <td>${e.duration_minutes} min</td>
-                <td><span class="badge badge-blue">${e.course_code}</span></td>
-                <td>${e.course_name}</td>
-                <td><span class="badge badge-gray">${e.exam_type}</span></td>
-                <td><strong>Room ${e.room_number}</strong></td>
-                <td>${e.building}</td>
-                <td>
-                  <span style="display:inline-flex;align-items:center;justify-content:center;
-                    inline-size:36px;block-size:36px;border-radius:8px;
-                    background:#ebf4ff;color:#2b6cb0;font-size:16px;font-weight:700;">
-                    ${e.seat_number}
-                  </span>
-                </td>
-              </tr>
-            `).join('')
-          : `<tr><td colspan="9" class="empty">No exam seats allocated yet.</td></tr>`;
+    <h3 class="section-title" style="margin-top:2rem">Exam Schedule & Seat Assignments</h3>
+    ${exams.length === 0
+      ? '<p class="empty">No seat allocations found for this student yet.</p>'
+      : `<div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Course</th><th>Name</th><th>Type</th><th>Date</th><th>Time</th><th>Room</th><th>Seat</th></tr></thead>
+            <tbody>
+              ${exams.map(ex=>`<tr>
+                <td><span class="badge">${ex.course_code}</span></td>
+                <td>${ex.course_name}</td>
+                <td><span class="tag tag-${ex.exam_type.toLowerCase()}">${ex.exam_type}</span></td>
+                <td>${new Date(ex.exam_date).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}</td>
+                <td>${ex.start_time.slice(0,5)}</td>
+                <td>${ex.room_number}</td>
+                <td><strong>Seat ${ex.seat_number}</strong></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`
+    }`;
+}
 
-        area.innerHTML = `
-          <div class="profile-card">
-            <div class="name">${s.full_name}</div>
-            <div style="font-size:14px;opacity:0.75;margin-block-start:2px">${s.email}</div>
-            <div class="meta">
-              <span>🎓 ${s.batch_name}</span>
-              <span>📋 Section ${s.section_name}</span>
-              <span>🪪 ${s.roll_number}</span>
-            </div>
-          </div>
-
-          <div class="card">
-            <h2>Exam Schedule & Seat Assignments</h2>
-            ${exams.length
-              ? `<p style="font-size:13px;color:#718096;margin-block-end:16px">${exams.length} exam(s) found with seat assignments.</p>`
-              : ''}
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Duration</th>
-                    <th>Code</th>
-                    <th>Course Name</th>
-                    <th>Type</th>
-                    <th>Room</th>
-                    <th>Building</th>
-                    <th>Seat</th>
-                  </tr>
-                </thead>
-                <tbody>${examRows}</tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      })
-      .catch(err => {
-        if (err.message === 'not_found') {
-          area.innerHTML = `
-            <div class="empty">
-              <div class="icon">❌</div>
-              No student found with roll number <strong>${roll}</strong>. Please check and try again.
-            </div>`;
-        } else {
-          area.innerHTML = '<div class="empty">Error connecting to server. Is the server running?</div>';
-        }
-      });
-  }
+document.getElementById('roll-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') lookup();
+});
 </script>
 </body>
 </html>
