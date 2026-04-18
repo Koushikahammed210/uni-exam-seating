@@ -5,7 +5,7 @@ const db = require('./db');
 const app = express();
 app.use(express.json());
 
-// Allow Vercel frontend to talk to this backend
+// CORS — allow Vercel frontend to talk to this backend
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Headers', 'Content-Type');
@@ -14,23 +14,23 @@ app.use((req, res, next) => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ── STATS ──────────────────────────────────────────────────
+// STATS
 app.get('/api/stats', async (req, res) => {
   try {
     const result = await db.query(`
       SELECT
-        (SELECT COUNT(*) FROM student)       AS students,
-        (SELECT COUNT(*) FROM section)       AS sections,
-        (SELECT COUNT(*) FROM room)          AS rooms,
-        (SELECT COUNT(*) FROM exam)          AS exams,
-        (SELECT COUNT(*) FROM batch)         AS batches,
+        (SELECT COUNT(*) FROM student)         AS students,
+        (SELECT COUNT(*) FROM section)         AS sections,
+        (SELECT COUNT(*) FROM room)            AS rooms,
+        (SELECT COUNT(*) FROM exam)            AS exams,
+        (SELECT COUNT(*) FROM batch)           AS batches,
         (SELECT COUNT(*) FROM seat_allocation) AS seats_allocated
     `);
     res.json(result.rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── EXAMS ──────────────────────────────────────────────────
+// EXAMS
 app.get('/api/exams', async (req, res) => {
   try {
     const result = await db.query(`
@@ -44,7 +44,7 @@ app.get('/api/exams', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── ROOMS ──────────────────────────────────────────────────
+// ROOMS
 app.get('/api/rooms', async (req, res) => {
   try {
     const result = await db.query(`SELECT * FROM room ORDER BY building, room_number`);
@@ -52,7 +52,7 @@ app.get('/api/rooms', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── SEATING CHART ──────────────────────────────────────────
+// SEATING CHART
 app.get('/api/seating', async (req, res) => {
   const { exam_id, room_id } = req.query;
   if (!exam_id || !room_id) return res.status(400).json({ error: 'exam_id and room_id required' });
@@ -76,30 +76,40 @@ app.get('/api/seating', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── AUDIT ──────────────────────────────────────────────────
+// AUDIT — fixed: one row per room per exam
 app.get('/api/audit', async (req, res) => {
   try {
     const result = await db.query(`
-      SELECT es.schedule_id, e.exam_date, c.course_code, e.exam_type,
-             r.room_number, r.building,
-             STRING_AGG(DISTINCT b.batch_name, ' + ') AS batches,
-             STRING_AGG(DISTINCT se.section_label, ', ') AS sections,
-             COUNT(DISTINCT se.batch_id) AS batch_count,
-             CASE WHEN COUNT(DISTINCT se.batch_id) >= 2 THEN 'PASS' ELSE 'FAIL' END AS anti_cheat_status
+      SELECT
+        e.exam_date,
+        c.course_code,
+        e.exam_type,
+        r.room_number,
+        r.building,
+        STRING_AGG(DISTINCT b.batch_name, ' + ' ORDER BY b.batch_name) AS batches,
+        STRING_AGG(DISTINCT se.section_label, ', ' ORDER BY se.section_label) AS sections,
+        COUNT(DISTINCT es.section_id) AS section_count,
+        COUNT(DISTINCT se.batch_id)   AS batch_count,
+        CASE
+          WHEN COUNT(DISTINCT es.section_id) < 2 THEN 'SINGLE'
+          WHEN COUNT(DISTINCT se.batch_id)   >= 2 THEN 'PASS'
+          ELSE 'FAIL'
+        END AS anti_cheat_status
       FROM exam_schedule es
-      JOIN exam    e  ON e.exam_id   = es.exam_id
-      JOIN course  c  ON c.course_id = e.course_id
-      JOIN room    r  ON r.room_id   = es.room_id
+      JOIN exam    e  ON e.exam_id     = es.exam_id
+      JOIN course  c  ON c.course_id   = e.course_id
+      JOIN room    r  ON r.room_id     = es.room_id
       JOIN section se ON se.section_id = es.section_id
       JOIN batch   b  ON b.batch_id    = se.batch_id
-      GROUP BY es.schedule_id, e.exam_date, c.course_code, e.exam_type, r.room_number, r.building
-      ORDER BY e.exam_date
+      GROUP BY e.exam_id, e.exam_date, c.course_code, e.exam_type,
+               r.room_id, r.room_number, r.building
+      ORDER BY e.exam_date, r.room_number
     `);
     res.json(result.rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── ROOM FILL ──────────────────────────────────────────────
+// ROOM FILL
 app.get('/api/room-fill', async (req, res) => {
   try {
     const result = await db.query(`SELECT * FROM view_room_fill ORDER BY exam_date, room_number`);
@@ -107,7 +117,7 @@ app.get('/api/room-fill', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── STUDENT LOOKUP ─────────────────────────────────────────
+// STUDENT LOOKUP
 app.get('/api/student', async (req, res) => {
   const { roll } = req.query;
   if (!roll) return res.status(400).json({ error: 'roll required' });
@@ -121,13 +131,12 @@ app.get('/api/student', async (req, res) => {
       WHERE st.roll_number = $1
     `, [roll]);
     if (info.rows.length === 0) return res.status(404).json({ error: 'Student not found' });
-
     const exams = await db.query(`SELECT * FROM view_student_schedule WHERE roll_number = $1`, [roll]);
     res.json({ student: info.rows[0], exams: exams.rows });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── BATCHES & SECTIONS ─────────────────────────────────────
+// BATCHES
 app.get('/api/batches', async (req, res) => {
   try {
     const result = await db.query(`SELECT * FROM batch ORDER BY batch_id`);
@@ -135,6 +144,7 @@ app.get('/api/batches', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// SECTIONS
 app.get('/api/sections', async (req, res) => {
   try {
     const result = await db.query(`
@@ -145,7 +155,7 @@ app.get('/api/sections', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── COURSES ────────────────────────────────────────────────
+// COURSES
 app.get('/api/courses', async (req, res) => {
   try {
     const result = await db.query(`SELECT * FROM course ORDER BY course_code`);

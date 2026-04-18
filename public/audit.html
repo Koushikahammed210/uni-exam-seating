@@ -33,7 +33,7 @@
     <p class="loading">Loading audit data…</p>
   </div>
 
-  <section class="section-block" style="margin-top:2rem">
+  <section class="section-block" style="margin-block-start:2rem">
     <h2 class="section-title">Room Fill Report</h2>
     <div class="table-wrap" id="fill-area">
       <p class="loading">Loading room fill…</p>
@@ -86,7 +86,7 @@ async function load() {
           <td>${f.students_seated}</td>
           <td>
             <div class="fill-bar-wrap">
-              <div class="fill-bar" style="width:${f.fill_percent}%"></div>
+              <div class="fill-bar" style="inline-size:${f.fill_percent}%"></div>
               <span>${f.fill_percent}%</span>
             </div>
           </td>
